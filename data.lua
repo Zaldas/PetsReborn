@@ -524,12 +524,13 @@ function data.refreshState(State)
     end
 
     -- mainJob == 0: no valid player data (title screen, disconnected, etc.)
-    local mainJob = party:GetMemberMainJob(0) or 0
+    -- Jobs come from IPlayer: the party list's own entry reads 0 while /anon is on.
+    local mainJob = player:GetMainJob() or 0
     if mainJob == 0 then
         State.active = false
         return false  -- signal caller to suppress rendering
     end
-    local subJob = party:GetMemberSubJob(0) or 0
+    local subJob = player:GetSubJob() or 0
 
     -- The pet entity, via the player entity's PetTargetIndex. petEntity is nil while the pet is
     -- out of range (> 50 yalms): the index stays set but the entity is unloaded.

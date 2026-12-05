@@ -205,11 +205,11 @@ local DEBUG_VIEW_FALLBACK = 'avatar'
 
 local function defaultDebugView()
     local memMgr = AshitaCore and AshitaCore:GetMemoryManager()
-    local party  = memMgr and memMgr:GetParty()
-    if not party then return DEBUG_VIEW_FALLBACK end
-    local mainJob = party:GetMemberMainJob(0) or 0
+    local player = memMgr and memMgr:GetPlayer()
+    if not player then return DEBUG_VIEW_FALLBACK end
+    local mainJob = player:GetMainJob() or 0
     if mainJob == 0 then return DEBUG_VIEW_FALLBACK end
-    local subJob = party:GetMemberSubJob(0) or 0
+    local subJob = player:GetSubJob() or 0
     return data.resolvePetType(mainJob, subJob, 0, nil, State.lastKnownPetType) or DEBUG_VIEW_FALLBACK
 end
 
@@ -912,8 +912,8 @@ ashita.events.register('d3d_present', 'petsreborn_present_cb', function()
 
         -- alwaysShow: when pet is not active, detect type from job and populate recasts
         if prSettings.alwaysShow and not State.active then
-            local p = AshitaCore:GetMemoryManager():GetParty()
-            local jobType = p and data.resolvePetType(p:GetMemberMainJob(0) or 0, p:GetMemberSubJob(0) or 0,
+            local p = AshitaCore:GetMemoryManager():GetPlayer()
+            local jobType = p and data.resolvePetType(p:GetMainJob() or 0, p:GetSubJob() or 0,
                 0, nil, State.lastKnownPetType)
             if jobType then
                 State.petType = jobType
