@@ -75,6 +75,15 @@ return {
                 imgMid    = { path = 'layouts/assets/xiv/BgMidMirror.png' },
                 imgBottom = { path = 'layouts/assets/xiv/BgBottomMirror.png' },
             },
+            detached = {
+                horizontal = {
+                    background = {
+                        imgTop    = { path = 'layouts/assets/xiv/BgTop.png' },
+                        imgMid    = { path = 'layouts/assets/xiv/BgMid.png' },
+                        imgBottom = { path = 'layouts/assets/xiv/BgBottom.png' },
+                    },
+                },
+            },
         },
     },
 }

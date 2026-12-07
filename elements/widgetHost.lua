@@ -16,16 +16,16 @@ local WidgetHost = {}
 
 -- opts.scale       uiScale, shared with the frame
 -- opts.anchor      {x, y} saved screen position of the box's top-left; nil = never placed
--- opts.dockOrigin  function returning the frame's screen origin (x, y). An unplaced widget is
---                  put where it would render docked, so detaching it does not move it. It is
---                  placed when it first shows, not when built: the frame's height, and with
---                  align-bottom its origin, is only final after the relayout that follows.
+-- opts.dockRect    function returning the frame's screen rect (x, y, w, h). An unplaced widget
+--                  is put where it would render docked, so detaching it does not move it; a
+--                  layout drawn over the frame instead goes beside it, left, or right when left
+--                  is off-screen. placeIfPending does it, once the frame's height is final.
 -- opts.onMoved     function(x, y), called when the anchor changes by drag or first placement
 function WidgetHost.new(opts)
     opts = opts or {}
-    local scale      = opts.scale or 1
-    local dockOrigin = opts.dockOrigin
-    local onMoved    = opts.onMoved
+    local scale    = opts.scale or 1
+    local dockRect = opts.dockRect
+    local onMoved  = opts.onMoved
 
     local anchor = nil
     if opts.anchor then anchor = { x = opts.anchor.x, y = opts.anchor.y } end
@@ -56,14 +56,28 @@ function WidgetHost.new(opts)
     -- Fixes an unplaced widget's anchor at its docked position and reports it, so it is
     -- persisted and stops following the frame.
     local function placeAtDock()
-        local ox, oy = 0, 0
-        if dockOrigin then ox, oy = dockOrigin() end
-        anchor = {
-            x = math.floor(ox + box.left * scale),
-            y = math.floor(oy + box.top  * scale),
-        }
+        local fx, fy, fw, fh = 0, 0, 0, 0
+        if dockRect then fx, fy, fw, fh = dockRect() end
+        local w = (box.right  - box.left) * scale
+        local h = (box.bottom - box.top)  * scale
+        local x = fx + box.left * scale
+        local y = fy + box.top  * scale
+        local overlaps = x < fx + fw and x + w > fx and y < fy + fh and y + h > fy
+        if overlaps then
+            local gap = math.floor(4 * scale)
+            y = fy
+            x = fx - w - gap
+            if x < 0 then x = fx + fw + gap end
+        end
+        anchor = { x = math.floor(x), y = math.floor(y) }
         notifyMoved()
         place()
+    end
+
+    local function endDrag()
+        if not dragging then return end
+        dragging = false
+        notifyMoved()
     end
 
     -- Bounds in layout units.
@@ -73,9 +87,15 @@ function WidgetHost.new(opts)
         place()
     end
 
-    -- Drag is live only while the widget draws something.
+    -- Drag is live only while the widget draws something; hiding it ends one in progress.
     function self.setVisible(v)
         visible = v == true
+        if not visible then endDrag() end
+    end
+
+    -- Places a widget that shows and has never been placed. Called after the frame's relayout
+    -- for the frame, so the dock rect is the one being drawn.
+    function self.placeIfPending()
         if visible and not anchor and hasBox then placeAtDock() end
     end
 
@@ -122,6 +142,7 @@ function WidgetHost.new(opts)
 
     -- Disposes the widget's sprites, keeping the host and its position for the next fill.
     function self.clear()
+        endDrag()
         self.root:clearChildren(true)
         visible = false
         hasBox  = false
@@ -129,10 +150,7 @@ function WidgetHost.new(opts)
 
     -- A drag cut short reports its position, as a release would.
     function self.destroy()
-        if dragging then
-            dragging = false
-            notifyMoved()
-        end
+        endDrag()
         self.root:dispose()
         visible = false
     end

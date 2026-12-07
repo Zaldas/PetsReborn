@@ -275,4 +275,31 @@ function Utils.updateSectionExtras(extras, tokens, visToken)
     end
 end
 
+-- Returns a deep copy of a layout value. A table reached at two keys becomes two tables.
+function Utils.copyLayoutValue(value)
+    if type(value) ~= 'table' then return value end
+    local copy = {}
+    for key, entry in pairs(value) do
+        copy[key] = Utils.copyLayoutValue(entry)
+    end
+    return copy
+end
+
+-- Returns the child value merged over the parent value:
+-- - a child value that is not a table (false included) replaces the parent's;
+-- - a child table with a [1] entry is a full list and replaces the parent's value whole;
+-- - any other child table (maps, sparse patches such as {[5] = x} or {nil, 4}, {}) starts
+--   from a copy of the parent's value when that is a table, else from {}, and merges each
+--   child key into it by these same rules.
+-- Every table in the result is a fresh copy; neither argument is modified.
+function Utils.mergeLayout(parentValue, childValue)
+    if type(childValue) ~= 'table' then return childValue end
+    if childValue[1] ~= nil then return Utils.copyLayoutValue(childValue) end
+    local result = type(parentValue) == 'table' and Utils.copyLayoutValue(parentValue) or {}
+    for key, value in pairs(childValue) do
+        result[key] = Utils.mergeLayout(result[key], value)
+    end
+    return result
+end
+
 return Utils

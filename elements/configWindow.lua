@@ -417,6 +417,33 @@ function M.draw(prSettings, cb, debugViewType)
                     'Show the maneuver column as its own window, dragged separately\n' ..
                     'from the pet frame. Reset position puts it back beside the frame.'
                 )
+
+                -- Listed from the active style's layout, so a style declaring one variant or
+                -- none offers no choice.
+                local variants = cb.getWidgetVariants('maneuvers')
+                if #variants > 1 then
+                    imgui.Indent(uiTheme.subIndent)
+                    local savedId = widgetCfg and widgetCfg.variant
+                    local current = variants[1]
+                    for _, v in ipairs(variants) do
+                        if v.id == savedId then current = v end
+                    end
+                    imgui.BeginDisabled(not showManeuvers[1] or not detachManeuvers[1])
+                    imgui.SetNextItemWidth(uiTheme.comboWidth())
+                    if imgui.BeginCombo('Layout##maneuverVariant', current.label) then
+                        for _, v in ipairs(variants) do
+                            local selected = v.id == current.id
+                            if imgui.Selectable(v.label .. '##mv_' .. v.id, selected) then
+                                if not selected then cb.onManeuverVariant(v.id) end
+                            end
+                            if selected then imgui.SetItemDefaultFocus() end
+                        end
+                        imgui.EndCombo()
+                    end
+                    imgui.EndDisabled()
+                    uiTheme.helpMarker('Layout of the detached column, from the current style.')
+                    imgui.Unindent(uiTheme.subIndent)
+                end
                 imgui.Unindent(uiTheme.subIndent)
                 imgui.Unindent(uiTheme.indent)
 

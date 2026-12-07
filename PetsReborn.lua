@@ -23,6 +23,8 @@ statusLib.init({ addonPath = addon.path, addonName = addon.name })
 local settings  = require('settings')
 local State     = require('state')
 local data         = require('data')
+local Utils        = require('utils')
+local widgets      = require('widgets')
 local packets   = require('packets')
 local sprites   = require('libs/spui/sprites')
 local layoutEditor = require('libs/spui/layoutEditor')
@@ -49,8 +51,9 @@ local defaultSettings = T{
     showAutomatonIcd   = true,   -- automaton head cooldown + attachment recast rows
     -- Sections that can render as their own draggable widget. x/y is the widget's screen
     -- top-left, valid only once placed; an unplaced widget opens where it renders docked.
+    -- variant is the id of a layout variant used while detached; '' = the layout's first.
     widgets = T{
-        maneuvers = T{ detached = false, placed = false, x = 0, y = 0 },
+        maneuvers = T{ detached = false, variant = '', placed = false, x = 0, y = 0 },
     },
     -- Per-ability recast visibility: [petType][abilityId] = false to hide, nil/absent = show
     recastVisible = T{
@@ -389,33 +392,6 @@ local function runLayoutFile(path)
     return nil, ok and 'did not return a table' or tostring(result)
 end
 
--- Returns a deep copy of a layout value. A table reached at two keys becomes two tables.
-local function copyLayoutValue(value)
-    if type(value) ~= 'table' then return value end
-    local copy = {}
-    for key, entry in pairs(value) do
-        copy[key] = copyLayoutValue(entry)
-    end
-    return copy
-end
-
--- Returns the child value merged over the parent value:
--- - a child value that is not a table (false included) replaces the parent's;
--- - a child table with a [1] entry is a full list and replaces the parent's value whole;
--- - any other child table (maps, sparse patches such as {[5] = x} or {nil, 4}, {}) starts
---   from a copy of the parent's value when that is a table, else from {}, and merges each
---   child key into it by these same rules.
--- Every table in the result is a fresh copy; neither argument is modified.
-local function mergeLayout(parentValue, childValue)
-    if type(childValue) ~= 'table' then return childValue end
-    if childValue[1] ~= nil then return copyLayoutValue(childValue) end
-    local result = type(parentValue) == 'table' and copyLayoutValue(parentValue) or {}
-    for key, value in pairs(childValue) do
-        result[key] = mergeLayout(result[key], value)
-    end
-    return result
-end
-
 -- Returns the style's layout with its extends chain merged in, or nil and the error. chain
 -- lists the styles already being resolved, so a cycle is reported instead of recursing.
 local function resolveLayout(styleName, chain)
@@ -425,7 +401,7 @@ local function resolveLayout(styleName, chain)
     if not result then return nil, err end
 
     local parentName = result.extends
-    if parentName == nil then return copyLayoutValue(result) end
+    if parentName == nil then return Utils.copyLayoutValue(result) end
     result.extends = nil
     if type(parentName) ~= 'string' then
         return nil, 'extends must be a layout style name'
@@ -441,7 +417,7 @@ local function resolveLayout(styleName, chain)
     if not parent then
         return nil, string.format("extends '%s': %s", parentName, parentErr)
     end
-    return mergeLayout(parent, result)
+    return Utils.mergeLayout(parent, result)
 end
 
 -- Load layout from layouts/ directory, resolving extends (see resolveLayout).
@@ -561,7 +537,7 @@ end
 local function maneuverWidgetSettings()
     if type(prSettings.widgets) ~= 'table' then prSettings.widgets = T{} end
     if type(prSettings.widgets.maneuvers) ~= 'table' then
-        prSettings.widgets.maneuvers = T{ detached = false, placed = false, x = 0, y = 0 }
+        prSettings.widgets.maneuvers = T{ detached = false, variant = '', placed = false, x = 0, y = 0 }
     end
     return prSettings.widgets.maneuvers
 end
@@ -573,6 +549,20 @@ local function petFrameOpts()
     if m.placed then anchor = { x = m.x or 0, y = m.y or 0 } end
     opts.widgets = { maneuvers = { detached = m.detached == true, anchor = anchor } }
     return opts
+end
+
+-- name -> variants the loaded layout declares for that widget (widgets.listVariants), for the
+-- settings window.
+local widgetVariants = {}
+
+-- The layout petFrame renders: each widget section with its chosen variant resolved.
+local function resolveFrameLayout()
+    local m = maneuverWidgetSettings()
+    local frameLayout
+    frameLayout, widgetVariants = widgets.resolve(layout, {
+        maneuvers = { detached = m.detached == true, variant = m.variant },
+    })
+    return frameLayout
 end
 
 -- Copies a dragged or newly placed widget position into settings; true when one changed.
@@ -625,8 +615,11 @@ local function rebuildWindow(forceInvalidate)
     end
     -- No layout loaded at all: the pet window stays unbuilt, and petFrame ignores calls until
     -- it is initialized.
-    if layout == nil then return end
-    petFrame.initialize(sprites, layout, prSettings.anchor, prSettings.alignBottom, getEffectiveScale(), petFrameOpts())
+    if layout == nil then
+        widgetVariants = {}
+        return
+    end
+    petFrame.initialize(sprites, resolveFrameLayout(), prSettings.anchor, prSettings.alignBottom, getEffectiveScale(), petFrameOpts())
     -- If debug view is active, reload the type module immediately so the new layout/style is
     -- visible right away.
     -- savedVis must be passed: recastRows.create resets recastVisible to whatever it gets,
@@ -705,6 +698,14 @@ local function buildCallbacks()
             maneuverWidgetSettings().detached = v
             settings.save()
             rebuildWindow()
+        end,
+        onManeuverVariant = function(id)
+            maneuverWidgetSettings().variant = id
+            settings.save()
+            rebuildWindow()
+        end,
+        getWidgetVariants = function(name)
+            return widgetVariants[name] or {}
         end,
         -- Needs no rebuildWindow: the toggle moves automatonIcd's signature, which the
         -- present loop already re-packs the recast rows on.
@@ -892,6 +893,7 @@ ashita.events.register('unload', 'petsreborn_unload_cb', function()
     statusLib.Dispose()
     configWindow.destroy()
     petFrame.destroy()
+    storeWidgetAnchors()
     sprites.dispose()
     settings.save()
 end)

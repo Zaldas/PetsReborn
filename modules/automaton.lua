@@ -39,14 +39,15 @@ end
 -- Returns nil when the layout declares no maneuvers section or the column is switched off,
 -- which leaves the drag region at the frame's authored width.
 --
--- firstRowPos and rowHeight are tested here even though this function does not use them:
+-- firstRowPos and rowHeight/step are tested here even though this function does not use them:
 -- they are what maneuverRows.create requires before it builds anything, and the two gates must
 -- agree. A partial section (layout sections are optional and user-authorable) declaring
 -- columnWidth alone would widen the drag region around a column that never renders.
 function M.getColumnWidth()
     local layout = base.layout
     local L = layout and layout.petFrame and layout.petFrame.maneuvers
-    if not L or not L.columnWidth or not L.firstRowPos or not L.rowHeight then return nil end
+    if not L or not L.columnWidth or not L.firstRowPos then return nil end
+    if not L.rowHeight and type(L.step) ~= 'table' then return nil end
     if not maneuversEnabled or maneuverHost then return nil end
     return L.columnWidth
 end

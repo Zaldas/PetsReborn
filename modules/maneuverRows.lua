@@ -1,6 +1,7 @@
 -- modules/maneuverRows.lua
 -- PUP maneuver column: a shared recast row, then eight fixed element rows, each a cluster of
--- same-size element diamonds and that element's overload chance.
+-- same-size element diamonds and that element's overload chance. The rows run along `step`,
+-- so the same code draws a vertical column or a horizontal strip.
 -- Rendering only -- every burden figure reaches this module as a token, so nothing here
 -- reads state, packets or Ashita memory. Each ManeuverRows.new() call produces fully
 -- independent instance state.
@@ -74,6 +75,10 @@ local DEFAULT_PCT_ALIGN = 'right'
 -- Percentage text, used when the layout declares no pctFormat: a string.format pattern
 -- taking the integer chance.
 local DEFAULT_PCT_FORMAT = '%d%%'
+
+-- Width of the widest percentage ('230%'), in font sizes: about 28px at size 11. Only the
+-- detached widget's drag box reads it.
+local PCT_WIDTH_EMS = 2.6
 
 -- A layout format string reaches string.format on the d3d_present path, where a pattern
 -- string.format rejects ('%d %d') throws on every visible frame. Validated once at create,
@@ -180,7 +185,7 @@ function ManeuverRows.new()
 
     -- Layout coordinate contract, declared in both layout files:
     --   origin O             = resolved anchor + firstRowPos
-    --   row origin of row i  = O + (0, (i-1) * rowHeight)
+    --   row origin of row i  = O + (i-1) * step, step defaulting to (0, rowHeight)
     --   pip k of row i       = row i + pipOffsets[k]
     --   percentage of row i  = row i + pipOffsets[1] + pctOffset
     --   shared recast text   = O + recastTxt.pos
@@ -191,9 +196,15 @@ function ManeuverRows.new()
         return base.x + L.firstRowPos[1], base.y + L.firstRowPos[2]
     end
 
+    local function stepOf(L)
+        if type(L.step) == 'table' then return L.step[1] or 0, L.step[2] or 0 end
+        return 0, L.rowHeight or 0
+    end
+
     local function rowOrigin(L, i)
         local ox, oy = origin(L)
-        return ox, oy + (i - 1) * L.rowHeight
+        local sx, sy = stepOf(L)
+        return ox + (i - 1) * sx, oy + (i - 1) * sy
     end
 
     local function iconSizeOf(L)
@@ -257,21 +268,29 @@ function ManeuverRows.new()
     -- petFrame.computeLayoutHeight reads y + h off the registry entry, so y must be the
     -- topmost edge and h the full span, not just the element rows. recastTxt.pos[2] is
     -- negative, so the recast row is what sets the top edge.
-    -- A cluster can overhang its row origin in either direction, so the bounds come from the
-    -- pips that are actually drawn, not from the row bands alone: the highest offset on row 1
-    -- can raise the top edge, the lowest on the last row can push past the bottom.
+    -- A cluster can overhang its row origin in either direction, and a percentage can sit
+    -- below its pip, so the bounds come from every pip and percentage, not from the row bands
+    -- alone. The percentage's height is taken as its font size.
     local function computeMetrics(L)
         local ox, oy   = origin(L)
+        local _, sy    = stepOf(L)
         local iconSize = iconSizeOf(L)
+        local fontSize = (L.txt and L.txt.size) or 12
         local top      = oy
-        local bottom   = oy + ELEMENT_COUNT * L.rowHeight
+        local bottom   = oy + ELEMENT_COUNT * sy
 
-        local lastRowY = oy + (ELEMENT_COUNT - 1) * L.rowHeight
-        for k = 1, #pipOffsets do
-            local dy = pipOffsets[k][2]
-            if oy + dy < top then top = oy + dy end
-            local pipBottom = lastRowY + dy + iconSize[2]
-            if pipBottom > bottom then bottom = pipBottom end
+        for i = 1, ELEMENT_COUNT do
+            local rowY = oy + (i - 1) * sy
+            for k = 1, #pipOffsets do
+                local py = rowY + pipOffsets[k][2]
+                if py < top then top = py end
+                if py + iconSize[2] > bottom then bottom = py + iconSize[2] end
+            end
+            if L.txt then
+                local ty = rowY + pipOneY + pctOffsetY
+                if ty < top then top = ty end
+                if ty + fontSize > bottom then bottom = ty + fontSize end
+            end
         end
 
         if L.recastTxt and L.recastTxt.pos then
@@ -309,23 +328,37 @@ function ManeuverRows.new()
     end
 
     -- Layout-space box around everything the detached column draws, reported to the host.
-    -- Left takes columnWidth, which the docked layout measures from the frame's left edge
-    -- (x 0), so it is what clears the widest right-aligned percentage; the panel width is
-    -- read from imgMid because uiBackground does not stretch horizontally.
+    -- Text has no width until gdifonts renders it, so a percentage is taken as PCT_WIDTH_EMS
+    -- font sizes wide and the recast row as its anchor point; the panel width is read from
+    -- imgMid because uiBackground does not stretch horizontally.
     local function reportBox(L)
         if not host then return end
+        local sx = stepOf(L)
         local iconW = iconSizeOf(L)[1]
+        local pctW = ((L.txt and L.txt.size) or 12) * PCT_WIDTH_EMS
         local left, right = metrics.x, metrics.x + iconW
-        for k = 1, #pipOffsets do
-            local px = metrics.x + pipOffsets[k][1]
-            if px < left then left = px end
-            if px + iconW > right then right = px + iconW end
-        end
-        if type(L.columnWidth) == 'number' and -L.columnWidth < left then
-            left = -L.columnWidth
+        for i = 1, ELEMENT_COUNT do
+            local rowX = metrics.x + (i - 1) * sx
+            for k = 1, #pipOffsets do
+                local px = rowX + pipOffsets[k][1]
+                if px < left then left = px end
+                if px + iconW > right then right = px + iconW end
+            end
+            if L.txt then
+                local ax = rowX + pipOneX + pctOffsetX
+                local tl, tr = ax, ax + pctW
+                if pctAlign == 'right' then
+                    tl, tr = ax - pctW, ax
+                elseif pctAlign == 'center' then
+                    tl, tr = ax - pctW / 2, ax + pctW / 2
+                end
+                if tl < left then left = tl end
+                if tr > right then right = tr end
+            end
         end
         if L.recastTxt and L.recastTxt.pos then
             local rx = metrics.x + L.recastTxt.pos[1]
+            if rx < left then left = rx end
             if rx > right then right = rx end
         end
 
@@ -370,7 +403,7 @@ function ManeuverRows.new()
         if host then root = host.root end
 
         local L = fullLayout and fullLayout.petFrame and fullLayout.petFrame.maneuvers
-        if not root or not L or not L.firstRowPos or not L.rowHeight then
+        if not root or not L or not L.firstRowPos or (not L.rowHeight and type(L.step) ~= 'table') then
             register()
             return
         end

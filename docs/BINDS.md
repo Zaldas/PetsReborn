@@ -256,23 +256,25 @@ widen it.
 
 ---
 
-### `anchor`, `columnWidth`, `firstRowPos`, `rowHeight` -- column geometry
+### `anchor`, `columnWidth`, `firstRowPos`, `rowHeight`, `step` -- column geometry
 
 ```lua
 anchor      = {'name.y'},
 columnWidth = 72,
 firstRowPos = {-20, 5},
 rowHeight   = 20,
+-- step     = {32, 0},   -- optional; replaces rowHeight
 ```
 
 `anchor` resolves through the position registry like any other section. The column origin is the
-resolved anchor plus `firstRowPos`; row `i` sits at that origin plus `(0, (i - 1) * rowHeight)`.
-`columnWidth` sets the column's extent and the frame's drag hit-rect; it does not set the
+resolved anchor plus `firstRowPos`; row `i` sits at that origin plus `(i - 1) * step`. Without
+`step`, it is `{0, rowHeight}`, a vertical column; `{x, 0}` lays the rows out as a horizontal strip.
+`columnWidth` sets the docked column's extent and the frame's drag hit-rect; it does not set the
 `background` panel width, which is authored in the slice sizes.
 
-With **Detached** on (Automaton tab, Maneuvers), the column renders as its own draggable widget using these same
-keys: `columnWidth` sets its left edge, and the `background` panel spans the column's own rows
-instead of the frame's height.
+With **Detached** on (Automaton tab, Maneuvers), the column renders as its own draggable widget,
+using these keys with the chosen variant merged over them (see Widget Variants below). Its
+`background` panel spans the column's own rows instead of the frame's height.
 
 `marginBottom` (optional) pads the reported column height past the last row.
 
@@ -420,9 +422,46 @@ A 3-slice panel behind the pip rows, sized to the frame's height. All three slic
 required. `pos` moves the whole panel; the `pos` inside each slice is an offset within it.
 `extraHeight` (optional) pads the panel's bottom edge past the frame's.
 
-This section must carry **no** `sliceBorder`. Border values are texture pixels scaled by
-`destH / nativeH`, so the frame's `{60, 60, 0, 0}` would exceed the narrow column's width and drop
-the texture middle.
+The vertical column's panel must carry **no** `sliceBorder`. Border values are texture pixels
+scaled by `destH / nativeH`, so the frame's `{60, 60, 0, 0}` would exceed the narrow column's width
+and drop the texture middle. A panel as wide as the frame or wider, such as the horizontal strip's,
+can use it.
+
+---
+
+## Widget Variants (`<section>.detached`)
+
+A section that can be shown as its own window (currently `petFrame.maneuvers`) may declare the
+layouts it offers while detached. Each is a partial override under `detached.<id>`, merged over the
+section's own keys with the same rules as `extends`: lists such as `pipOffsets` replace the base's
+whole, maps merge key by key. The settings window lists the active style's variants as the
+**Layout** choice under **Detached**, so a style adds one without code changes.
+
+```lua
+maneuvers = {
+    -- base keys: the docked column
+    detached = {
+        vertical   = { _meta = { label = 'Vertical', order = 1 } },   -- empty = as docked
+        horizontal = {
+            _meta     = { label = 'Horizontal', order = 2 },
+            anchor    = 'none',
+            step      = {32, 0},
+            pctAlign  = 'center',
+            -- ...any other section key
+        },
+    },
+}
+```
+
+- `_meta.label` is the name shown in the settings window; without it the id shows, capitalised.
+- `_meta.order` sorts the list; variants without one follow, by id. The first is the default.
+- The docked column never reads `detached`; the Layout choice is greyed out while docked, and not
+  shown at all for a style with fewer than two variants.
+- A style that `extends` another inherits its variants and can override a variant's keys, e.g.
+  only `detached.horizontal.background` paths.
+- `anchor = 'none'` places the variant from the widget's own origin instead of the frame's
+  elements.
+- The saved choice is kept when the active style lacks it; that style's first variant is used.
 
 ---
 

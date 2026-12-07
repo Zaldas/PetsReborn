@@ -574,6 +574,51 @@ return {
                 pos           = {15, -22},
                 zOrder        = 6,
             },
+
+            -- Layouts offered while the column is detached (Automaton tab > Detached > Layout).
+            -- Each is a partial override merged over the keys above; _meta names it in the
+            -- settings window. An empty variant is the column exactly as docked.
+            detached = {
+                vertical = {
+                    _meta = { label = 'Vertical', order = 1 },
+                },
+
+                -- One strip: the main diamond on the row origin, extra pips up-left and
+                -- up-right, the percentage centred under the main diamond, and the recast row
+                -- above the panel at its left edge. anchor 'none' makes every coordinate here
+                -- measured from the panel's top-left area, independent of the frame.
+                -- step[1] has two floors: a '230%' is ~28px wide, and pip 3 of one element
+                -- against pip 2 of the next sit step - 16 apart, which must stay >= 14.
+                horizontal = {
+                    _meta       = { label = 'Horizontal', order = 2 },
+                    anchor      = 'none',
+                    firstRowPos = {8, 14},
+                    step        = {32, 0},
+                    pipOffsets  = {
+                        { 0,  0},   -- 1: main pip
+                        {-8, -8},   -- 2: upper left
+                        { 8, -8},   -- 3: upper right
+                    },
+                    pctAlign    = 'center',
+                    pctOffset   = {8, 17},   -- pip centre, 1px below its box
+                    recastTxt   = {
+                        align = 'left',
+                        pos   = {-8, -28},
+                    },
+                    -- The frame's own art, not the mirrored copy: there is no frame beside the
+                    -- strip to fade toward. 288 wide starts 6px left of the strip and runs 26px
+                    -- past it, because the art fades at its right edge and a full dark cluster
+                    -- needs solid panel behind it. pos[1] is measured from the column origin.
+                    -- extraHeight pads below the percentages.
+                    background = {
+                        pos         = {-14, 0},
+                        extraHeight = 8,
+                        imgTop    = { path = 'layouts/assets/ffxi/BgTop.png',    size = {288, 6},  sliceBorder = {60, 60, 0, 0} },
+                        imgMid    = { path = 'layouts/assets/ffxi/BgMid.png',    size = {288, 18} },
+                        imgBottom = { path = 'layouts/assets/ffxi/BgBottom.png', size = {288, 6},  sliceBorder = {60, 60, 0, 0} },
+                    },
+                },
+            },
         },
 
         -- 2hr/familiar ability name label: shown below the window when a timer is active.

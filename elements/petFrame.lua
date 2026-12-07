@@ -197,7 +197,7 @@ function petFrame.initialize(sprites, layout, anchor, isAlignBottom, scale, opts
                 widgetHosts[name] = WidgetHost.new({
                     scale      = uiScale,
                     anchor     = w.anchor,
-                    dockOrigin = function() return anchorX, renderY() end,
+                    dockRect   = function() return anchorX, renderY(), WIN_WIDTH, WIN_HEIGHT end,
                     onMoved    = function(x, y) widgetMoved[name] = { x = x, y = y } end,
                 })
             end
@@ -395,6 +395,9 @@ function petFrame.update(tokens)
         lastRowCount = rowCount
         relayout(currentVis)
     end
+
+    -- After the row-count relayout: the frame rect is final for this frame.
+    for _, host in pairs(widgetHosts) do host.placeIfPending() end
 
     -- Drawn after the row count is known, because in alwaysShow the row count is the only
     -- thing that decides whether the frame has anything in it.
