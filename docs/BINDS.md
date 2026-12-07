@@ -270,6 +270,10 @@ resolved anchor plus `firstRowPos`; row `i` sits at that origin plus `(0, (i - 1
 `columnWidth` sets the column's extent and the frame's drag hit-rect; it does not set the
 `background` panel width, which is authored in the slice sizes.
 
+With **Detached** on (Automaton tab, Maneuvers), the column renders as its own draggable widget using these same
+keys: `columnWidth` sets its left edge, and the `background` panel spans the column's own rows
+instead of the frame's height.
+
 `marginBottom` (optional) pads the reported column height past the last row.
 
 ---

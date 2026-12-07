@@ -6,6 +6,7 @@ local uiBackground        = require('libs/spui/uiBackground')
 local coreModule          = require('modules/core')
 local targetFrameModule   = require('elements/targetFrame')
 local statusEffectsModule = require('modules/statusEffects')
+local WidgetHost          = require('elements/widgetHost')
 local Utils               = require('utils')
 local data                = require('data')
 local petAbilities        = require('data/petAbilities')
@@ -63,6 +64,12 @@ local frameVisible = false
 local layoutRef   = nil
 local posRegistry = {}
 local layoutOrder = {}
+
+-- Detached sections: name -> widgetHost, built at initialize from opts.widgets.
+local widgetHosts = {}
+-- name -> {x, y} moved since the last getWidgetAnchor; kept across destroy so a drag cut short
+-- by a rebuild is still persisted.
+local widgetMoved = {}
 
 -- Status tooltip cache: [statusId] = { label, desc }
 local statusTooltipCache = {}
@@ -179,6 +186,23 @@ function petFrame.initialize(sprites, layout, anchor, isAlignBottom, scale, opts
 
     activeModule = nil
     activeType   = nil
+
+    -- opts.widgets[name] = { detached = bool, anchor = {x, y} or nil }. Only detached sections
+    -- get a host; a docked section renders in its module's root.
+    widgetHosts = {}
+    local widgetOpts = opts and opts.widgets
+    if widgetOpts then
+        for name, w in pairs(widgetOpts) do
+            if w.detached then
+                widgetHosts[name] = WidgetHost.new({
+                    scale      = uiScale,
+                    anchor     = w.anchor,
+                    dockOrigin = function() return anchorX, renderY() end,
+                    onMoved    = function(x, y) widgetMoved[name] = { x = x, y = y } end,
+                })
+            end
+        end
+    end
 end
 
 -- Rebuild posRegistry and resize the window.
@@ -291,7 +315,7 @@ function petFrame.switchModule(newType, savedVis)
             end
         end
 
-        mod.initialize(engine, layoutRef, anchorX, renderY(), posRegistry, slots, uiScale, savedVis)
+        mod.initialize(engine, layoutRef, anchorX, renderY(), posRegistry, slots, uiScale, savedVis, widgetHosts)
         activeModule = mod
 
         relayout(currentVis)
@@ -432,8 +456,19 @@ function petFrame.setAlignBottom(val)
     applyAnchor()
 end
 
+-- Screen position of a detached section moved since the last call, or nil.
+function petFrame.getWidgetAnchor(name)
+    local moved = widgetMoved[name]
+    widgetMoved[name] = nil
+    return moved
+end
+
 function petFrame.handleMouse(e)
     if layoutRef == nil then return end
+    -- Detached widgets take the event first: one dropped over the frame drags itself.
+    for _, host in pairs(widgetHosts) do
+        if host.handleMouse(e) then return end
+    end
     if e.message == MSG_LBUTTON_DOWN then
         if frameVisible and hitTest(e.x, e.y) then
             dragActive  = true
@@ -473,6 +508,9 @@ function petFrame.destroy()
         activeModule = nil
         activeType   = nil
     end
+    -- After the module, which clears its sprites out of the host.
+    for _, host in pairs(widgetHosts) do host.destroy() end
+    widgetHosts = {}
     if engine then
         engine:destroy()
         engine = nil

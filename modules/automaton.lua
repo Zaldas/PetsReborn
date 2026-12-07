@@ -17,6 +17,9 @@ local maneuverRows = ManeuverRows.new()
 -- by require), so the two never drift apart.
 local maneuversEnabled = true
 
+-- Widget host the column renders in while detached; nil while docked.
+local maneuverHost = nil
+
 -- petFrame requires this module at load, so a top-level require of it here would recurse.
 -- update() only ever runs from inside petFrame.update, so the module is always in the
 -- require cache by the time this fires.
@@ -44,14 +47,15 @@ function M.getColumnWidth()
     local layout = base.layout
     local L = layout and layout.petFrame and layout.petFrame.maneuvers
     if not L or not L.columnWidth or not L.firstRowPos or not L.rowHeight then return nil end
-    if not maneuversEnabled then return nil end
+    if not maneuversEnabled or maneuverHost then return nil end
     return L.columnWidth
 end
 
 local baseInitialize = M.initialize
-function M.initialize(eng, fullLayout, ax, ay, posReg, slots, scale, savedVis)
+function M.initialize(eng, fullLayout, ax, ay, posReg, slots, scale, savedVis, widgets)
     baseInitialize(eng, fullLayout, ax, ay, posReg, slots, scale, savedVis)
-    maneuverRows.create(eng, base.root, fullLayout, posReg, base.scale)
+    maneuverHost = widgets and widgets.maneuvers or nil
+    maneuverRows.create(eng, base.root, fullLayout, posReg, base.scale, maneuverHost)
 end
 
 local baseUpdate = M.update
@@ -99,6 +103,7 @@ function M.destroy()
     local posReg = base.posRegistry
     baseDestroy()
     maneuverRows.destroy(posReg)
+    maneuverHost = nil
 end
 
 return M

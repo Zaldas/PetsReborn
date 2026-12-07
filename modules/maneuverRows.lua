@@ -29,6 +29,10 @@
 -- rect and the background rect are therefore two different rectangles: the registry entry
 -- bounds everything drawn, because the frame's drag hit-rect is built from it, while the panel
 -- follows the frame.
+--
+-- Detached (created with a widget host): the column keeps the same layout coordinates but
+-- renders under the host's root, writes no registry entry, sizes its panel to its own rows
+-- instead of the frame, and reports its bounding box to the host for placement and drag.
 
 local socket       = require('socket')
 local uiText       = require('libs/spui/uiText')
@@ -117,6 +121,7 @@ function ManeuverRows.new()
     local posRegistry = nil
     local created     = false
     local enabled     = true
+    local host        = nil    -- widget host while detached; nil = docked
 
     local base    = { x = 0, y = 0 }   -- resolved anchor, layout space
     local metrics = { x = 0, y = 0, h = 0 }
@@ -163,6 +168,7 @@ function ManeuverRows.new()
     end
 
     local function hideAll()
+        if host then host.setVisible(false) end
         if columnBg then setVis(columnBg, false) end
         if recastText then setVis(recastText, false) end
         for i = 1, #rows do
@@ -286,13 +292,57 @@ function ManeuverRows.new()
     -- background, so the two panels line up top and bottom.
     -- background.pos is measured from the row origin's X and the frame's top edge; extraHeight
     -- pads the bottom edge past the frame's.
+    -- Detached, there is no frame beside the panel, so it spans down to the column's own
+    -- bottom edge instead.
+    local function panelSpan()
+        if host then return metrics.y + metrics.h end
+        return frameH
+    end
+
     local function layoutBackground(L)
         if not columnBg or not L.background then return end
         local bgL = L.background
         positionAt(columnBg,
             metrics.x + (bgL.pos and bgL.pos[1] or 0),
             (bgL.pos and bgL.pos[2] or 0))
-        columnBg:setHeight(frameH + (bgL.extraHeight or 0))
+        columnBg:setHeight(panelSpan() + (bgL.extraHeight or 0))
+    end
+
+    -- Layout-space box around everything the detached column draws, reported to the host.
+    -- Left takes columnWidth, which the docked layout measures from the frame's left edge
+    -- (x 0), so it is what clears the widest right-aligned percentage; the panel width is
+    -- read from imgMid because uiBackground does not stretch horizontally.
+    local function reportBox(L)
+        if not host then return end
+        local iconW = iconSizeOf(L)[1]
+        local left, right = metrics.x, metrics.x + iconW
+        for k = 1, #pipOffsets do
+            local px = metrics.x + pipOffsets[k][1]
+            if px < left then left = px end
+            if px + iconW > right then right = px + iconW end
+        end
+        if type(L.columnWidth) == 'number' and -L.columnWidth < left then
+            left = -L.columnWidth
+        end
+        if L.recastTxt and L.recastTxt.pos then
+            local rx = metrics.x + L.recastTxt.pos[1]
+            if rx > right then right = rx end
+        end
+
+        local top, bottom = metrics.y, metrics.y + metrics.h
+        local bgL = L.background
+        if columnBg and bgL then
+            local bx = metrics.x + (bgL.pos and bgL.pos[1] or 0)
+            local by = (bgL.pos and bgL.pos[2] or 0)
+            local bw = (bgL.imgMid and bgL.imgMid.size and bgL.imgMid.size[1]) or 0
+            local bb = by + panelSpan() + (bgL.extraHeight or 0)
+            if bx < left then left = bx end
+            if bx + bw > right then right = bx + bw end
+            if by < top then top = by end
+            if bb > bottom then bottom = bb end
+        end
+
+        host.setBox(left, top, right, bottom)
     end
 
     -- The registry entry is what makes petFrame.computeLayoutHeight grow the frame for the
@@ -300,20 +350,24 @@ function ManeuverRows.new()
     -- background sized around empty space.
     local function register()
         if not posRegistry then return end
-        if enabled and created then
+        if enabled and created and not host then
             posRegistry['maneuvers'] = { x = metrics.x, y = metrics.y, h = metrics.h }
         else
             posRegistry['maneuvers'] = nil
         end
     end
 
-    function self.create(eng, root, fullLayout, posReg, _scale)
+    -- widgetHost, when given, detaches the column: its sprites go under the host's root, not
+    -- the caller's.
+    function self.create(eng, root, fullLayout, posReg, _scale, widgetHost)
         layout      = fullLayout
         posRegistry = posReg
         rows        = {}
         recastText  = nil
         columnBg    = nil
         created     = false
+        host        = widgetHost
+        if host then root = host.root end
 
         local L = fullLayout and fullLayout.petFrame and fullLayout.petFrame.maneuvers
         if not root or not L or not L.firstRowPos or not L.rowHeight then
@@ -446,6 +500,7 @@ function ManeuverRows.new()
 
         created = true
         register()
+        reportBox(L)
     end
 
     function self.reposition()
@@ -454,6 +509,7 @@ function ManeuverRows.new()
 
         computeMetrics(L)
         layoutBackground(L)
+        reportBox(L)
 
         local originX, originY = origin(L)
 
@@ -544,6 +600,8 @@ function ManeuverRows.new()
             hideAll()
             return
         end
+
+        if host then host.setVisible(true) end
 
         if columnBg then
             setVis(columnBg, true)
@@ -668,6 +726,8 @@ function ManeuverRows.new()
         -- uiElement:dispose clears isEnabled and every entry point guards on it, so disposing
         -- the background here as well is a no-op if the container got there first.
         if columnBg then columnBg:dispose() end
+        if host then host.clear() end
+        host        = nil
         columnBg    = nil
         rows        = {}
         recastText  = nil

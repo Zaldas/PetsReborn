@@ -283,12 +283,6 @@ function M.draw(prSettings, cb, debugViewType)
                 end
                 uiTheme.helpMarker('Show the pet ability recast rows.')
 
-                local showManeuvers = { prSettings.showManeuvers ~= false }
-                if imgui.Checkbox('Maneuver column', showManeuvers) then
-                    cb.onShowManeuvers(showManeuvers[1])
-                end
-                uiTheme.helpMarker('Show the PUP maneuver and overload column. Automaton only.')
-
                 local hideStatusWhenEmpty = { prSettings.hideStatusWhenEmpty ~= false }
                 if imgui.Checkbox('Hide status when empty', hideStatusWhenEmpty) then
                     cb.onHideStatusWhenEmpty(hideStatusWhenEmpty[1])
@@ -393,6 +387,37 @@ function M.draw(prSettings, cb, debugViewType)
                     'Value shows the automaton\'s exact HP, which only PUP reports.\n' ..
                     'Percent shows HP percent instead, matching every other pet type.'
                 )
+                imgui.Unindent(uiTheme.indent)
+
+                imgui.Spacing()
+
+                -- Maneuvers ---------------------------------------------
+                uiTheme.header(
+                    'Maneuvers',
+                    'The maneuver column: active maneuvers, overload chance and the\n' ..
+                    'maneuver recast.'
+                )
+
+                imgui.Indent(uiTheme.indent)
+                local showManeuvers = { prSettings.showManeuvers ~= false }
+                if imgui.Checkbox('Maneuver column', showManeuvers) then
+                    cb.onShowManeuvers(showManeuvers[1])
+                end
+                uiTheme.helpMarker('Show the PUP maneuver and overload column.')
+
+                imgui.Indent(uiTheme.subIndent)
+                local widgetCfg = prSettings.widgets and prSettings.widgets.maneuvers
+                local detachManeuvers = { widgetCfg ~= nil and widgetCfg.detached == true }
+                imgui.BeginDisabled(not showManeuvers[1])
+                if imgui.Checkbox('Detached##maneuvers', detachManeuvers) then
+                    cb.onDetachManeuvers(detachManeuvers[1])
+                end
+                imgui.EndDisabled()
+                uiTheme.helpMarker(
+                    'Show the maneuver column as its own window, dragged separately\n' ..
+                    'from the pet frame. Reset position puts it back beside the frame.'
+                )
+                imgui.Unindent(uiTheme.subIndent)
                 imgui.Unindent(uiTheme.indent)
 
                 imgui.Spacing()

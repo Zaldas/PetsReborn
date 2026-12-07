@@ -96,7 +96,7 @@ Registered anchors (populated at init, updated during relayout):
 - `petTimer` — 2hr/familiar countdown timer (registered only while its `txt` bind shows it; while hidden, an anchor to it falls through to its next fallback, or the window origin (0, 0) when none is left)
 - `special` — 2hr banner label (registered if `special` section present)
 - `overload` — PUP Overload banner (registered if `overload` section present)
-- `maneuvers` — PUP maneuver column origin (nil when the column is switched off)
+- `maneuvers` — PUP maneuver column origin (nil when the column is switched off or shown as a separate window)
 - `statusEffects` — status icon strip origin (registered if `statusEffects` section present)
 - `recast` — first recast row position (nil if `recast` section absent)
 - `window` — full window bounds `{x=0, y=0, h=layoutHeight}`; always registered; used by `targetBar` anchor (`window.bottom`)

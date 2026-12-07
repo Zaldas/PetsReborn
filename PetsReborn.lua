@@ -47,6 +47,11 @@ local defaultSettings = T{
     showRecasts        = true,
     showManeuvers      = true,
     showAutomatonIcd   = true,   -- automaton head cooldown + attachment recast rows
+    -- Sections that can render as their own draggable widget. x/y is the widget's screen
+    -- top-left, valid only once placed; an unplaced widget opens where it renders docked.
+    widgets = T{
+        maneuvers = T{ detached = false, placed = false, x = 0, y = 0 },
+    },
     -- Per-ability recast visibility: [petType][abilityId] = false to hide, nil/absent = show
     recastVisible = T{
         avatar    = T{},
@@ -553,6 +558,34 @@ local function statusEffectsOpts()
     }
 end
 
+local function maneuverWidgetSettings()
+    if type(prSettings.widgets) ~= 'table' then prSettings.widgets = T{} end
+    if type(prSettings.widgets.maneuvers) ~= 'table' then
+        prSettings.widgets.maneuvers = T{ detached = false, placed = false, x = 0, y = 0 }
+    end
+    return prSettings.widgets.maneuvers
+end
+
+local function petFrameOpts()
+    local opts = statusEffectsOpts()
+    local m = maneuverWidgetSettings()
+    local anchor = nil
+    if m.placed then anchor = { x = m.x or 0, y = m.y or 0 } end
+    opts.widgets = { maneuvers = { detached = m.detached == true, anchor = anchor } }
+    return opts
+end
+
+-- Copies a dragged or newly placed widget position into settings; true when one changed.
+local function storeWidgetAnchors()
+    local moved = petFrame.getWidgetAnchor('maneuvers')
+    if not moved then return false end
+    local m = maneuverWidgetSettings()
+    m.placed = true
+    m.x = moved.x
+    m.y = moved.y
+    return true
+end
+
 -- forceInvalidate reloads the editor's base even when the style is unchanged (its file may be
 -- newer on disk).
 local function rebuildWindow(forceInvalidate)
@@ -587,10 +620,13 @@ local function rebuildWindow(forceInvalidate)
         prSettings.anchor.y = draggedAnchor.y
         settings.save()
     end
+    if storeWidgetAnchors() then
+        settings.save()
+    end
     -- No layout loaded at all: the pet window stays unbuilt, and petFrame ignores calls until
     -- it is initialized.
     if layout == nil then return end
-    petFrame.initialize(sprites, layout, prSettings.anchor, prSettings.alignBottom, getEffectiveScale(), statusEffectsOpts())
+    petFrame.initialize(sprites, layout, prSettings.anchor, prSettings.alignBottom, getEffectiveScale(), petFrameOpts())
     -- If debug view is active, reload the type module immediately so the new layout/style is
     -- visible right away.
     -- savedVis must be passed: recastRows.create resets recastVisible to whatever it gets,
@@ -665,6 +701,11 @@ local function buildCallbacks()
             settings.save()
             rebuildWindow()
         end,
+        onDetachManeuvers = function(v)
+            maneuverWidgetSettings().detached = v
+            settings.save()
+            rebuildWindow()
+        end,
         -- Needs no rebuildWindow: the toggle moves automatonIcd's signature, which the
         -- present loop already re-packs the recast rows on.
         onShowAutomatonIcd = function(v)
@@ -691,7 +732,11 @@ local function buildCallbacks()
         onResetPosition = function()
             prSettings.anchor = T{ x = 100, y = 100 }
             petFrame.setAnchor(100, 100)
+            -- A detached column goes back beside the frame; the rebuild re-places it there.
+            local m = maneuverWidgetSettings()
+            m.placed = false
             settings.save()
+            if m.detached then rebuildWindow() end
             vprint(chat.header(addon.name) .. chat.message('Position reset.'))
         end,
     }
@@ -1014,6 +1059,9 @@ ashita.events.register('d3d_present', 'petsreborn_present_cb', function()
     if newAnch then
         prSettings.anchor.x = newAnch.x
         prSettings.anchor.y = newAnch.y
+        settings.save()
+    end
+    if storeWidgetAnchors() then
         settings.save()
     end
 end)

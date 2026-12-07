@@ -3,7 +3,8 @@
 --
 -- Module interface. petFrame tests each entry for presence before calling it, so
 -- an absent entry is a no-op, and a module carries only the entries its type uses:
---   initialize(eng, layout, ax, ay, posReg, slots, scale, savedVis)
+--   initialize(eng, layout, ax, ay, posReg, slots, scale, savedVis, widgets)
+--                                     widgets: name -> widgetHost, for detached sections
 --   update(tokens)                    every frame, with the full token table
 --   relayout(posReg, vis)             optional; called at mp's place in the layout's anchor order
 --   finalizeLayout(posReg)            called by petFrame.relayout once every element is placed

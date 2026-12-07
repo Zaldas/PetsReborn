@@ -38,7 +38,7 @@ The `default` and `Segoe UI` text in the layouts uses fonts Windows already prov
 - **All four pet jobs** — avatar, wyvern, automaton, and jug/charm pets each get their
   own module with the readouts that job actually cares about
 - **Ability recast rows** — blood pact, wyvern breath, maneuver, and ready timers
-- **PUP maneuver column** — active maneuvers plus live overload/burden tracking
+- **PUP maneuver column** — active maneuvers plus live overload/burden tracking; docked beside the frame or dragged out as its own window
 - **Automaton internal cooldowns** — the latency its head enforces between casts, Shield Bash
   on a Valoredge frame, and its attachment ability recasts, none of which the client exposes
 - **BST timers** — jug pet duration and charm duration, with jug timers surviving a zone
